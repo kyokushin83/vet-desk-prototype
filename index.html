@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>동물병원 전자차트 · 시제품</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-icon">✚</span><div><strong>VET DESK</strong><small>동물병원 전자차트</small></div></div>
+    <span class="demo-badge">가상 데이터 · 시제품</span>
+    <span class="top-date" id="today"></span>
+  </header>
+  <nav class="toolbar" aria-label="주요 기능">
+    <button id="new-patient" class="tool"><span>＋</span>보호자·동물 등록</button>
+    <button id="check-in" class="tool"><span>↳</span>진료 접수</button>
+    <button id="open-chart" class="tool"><span>▤</span>진료기록 작성</button>
+    <div class="toolbar-note">접수부터 진료기록까지, 한 화면에서</div>
+  </nav>
+  <div class="notice">테스트 전용입니다. 실제 고객 개인정보나 진료정보를 입력하지 마세요. 입력 내용은 이 브라우저에만 저장됩니다.</div>
+  <main class="workspace">
+    <aside class="panel patients-panel">
+      <div class="panel-heading"><h1>고객·동물 조회</h1><span id="patient-count" class="count"></span></div>
+      <div class="search-wrap"><label class="sr-only" for="search">보호자 또는 동물 검색</label><input id="search" type="search" placeholder="보호자명, 동물명, 품종 검색" autocomplete="off"></div>
+      <div id="patient-list" class="patient-list"></div>
+      <div class="detail-block"><div class="section-label">선택한 환자</div><div id="patient-detail"></div></div>
+    </aside>
+    <section class="panel queue-panel">
+      <div class="panel-heading"><h2>오늘의 진료 현황</h2><span class="live-label"><i></i> 병원 현황</span></div>
+      <div class="stats" id="stats"></div>
+      <div class="queue-tabs" role="group" aria-label="접수 상태 필터">
+        <button data-filter="all" aria-pressed="true">전체</button><button data-filter="waiting" aria-pressed="false">진료 대기</button><button data-filter="examining" aria-pressed="false">진료 중</button><button data-filter="completed" aria-pressed="false">진료 완료</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>시간</th><th>동물 / 보호자</th><th>내원 사유</th><th>상태</th></tr></thead><tbody id="queue"></tbody></table></div>
+      <div class="queue-footer">목록의 환자를 선택하면 진료기록을 작성할 수 있습니다.</div>
+    </section>
+    <section class="panel chart-panel">
+      <div class="panel-heading"><h2>진료 차트</h2><span class="pill">SOAP</span></div>
+      <div id="chart-patient" class="chart-patient"></div>
+      <div class="chart-scroll">
+        <div class="section-label history-heading">이전 진료기록</div><div id="history"></div>
+        <form id="chart-form">
+          <div class="editor-heading"><h3>선택한 접수의 진료기록</h3><span id="chart-state"></span></div>
+          <div class="vitals"><label>체중 <span>kg</span><input name="weight" type="number" min="0.01" max="1000" step="0.01" placeholder="예: 5.2"></label><label>체온 <span>°C</span><input name="temperature" type="number" min="20" max="50" step="0.1" placeholder="예: 38.5"></label></div>
+          <label class="soap-label"><span><b>S</b>주관적 증상 <small>보호자 설명</small></span><textarea name="s" rows="2" placeholder="내원 사유와 보호자가 설명한 증상"></textarea></label>
+          <label class="soap-label"><span><b>O</b>객관적 소견 <small>신체검사·검사 결과</small></span><textarea name="o" rows="2" placeholder="관찰 및 검사 소견"></textarea></label>
+          <label class="soap-label"><span><b>A</b>평가 <small>진단·감별진단</small></span><textarea name="a" rows="2" placeholder="평가 내용"></textarea></label>
+          <label class="soap-label"><span><b>P</b>계획 <small>치료·추적 관찰</small></span><textarea name="p" rows="2" placeholder="향후 계획과 보호자 안내"></textarea></label>
+          <div class="chart-actions"><button type="button" id="start-exam" class="secondary">진료 시작</button><button type="submit" class="primary">기록 저장</button><button type="button" id="complete-exam" class="secondary">진료 완료</button></div>
+          <p id="editor-hint" class="hint"></p>
+        </form>
+      </div>
+    </section>
+  </main>
+  <footer class="statusbar"><span id="storage-status">브라우저 로컬 저장</span><span>외부 전송 없음 · 기본 기능 시제품 v0.1</span></footer>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="patient-dialog"><form id="patient-form"><div class="dialog-heading"><h2>보호자·동물 등록</h2><button type="button" class="icon-button" data-close="patient-dialog" aria-label="닫기">×</button></div><p class="hint">가상 정보만 입력하세요.</p><div class="form-grid"><label>보호자명<input name="owner" required maxlength="40" placeholder="예: 가상 보호자 D"></label><label>동물 이름<input name="name" required maxlength="40" placeholder="예: 두부"></label><label>동물 종류<select name="species"><option>개</option><option>고양이</option><option>기타</option></select></label><label>품종<input name="breed" required maxlength="60" placeholder="예: 말티즈"></label><label>성별<select name="sex"><option>중성화 수컷</option><option>중성화 암컷</option><option>수컷</option><option>암컷</option><option>미상</option></select></label><label>생년월일<input name="birth" type="date"></label></div><div class="dialog-actions"><button type="button" class="secondary" data-close="patient-dialog">취소</button><button class="primary" type="submit">등록하기</button></div></form></dialog>
+  <dialog id="visit-dialog"><form id="visit-form"><div class="dialog-heading"><h2>진료 접수</h2><button type="button" class="icon-button" data-close="visit-dialog" aria-label="닫기">×</button></div><p id="visit-patient" class="visit-patient"></p><label>내원 사유<input name="reason" required maxlength="120" placeholder="예: 정기검진, 식욕 저하"></label><div class="dialog-actions"><button type="button" class="secondary" data-close="visit-dialog">취소</button><button type="submit" class="primary">접수하기</button></div></form></dialog>
+  <dialog id="unsaved-dialog"><div class="dialog-heading"><h2>저장하지 않은 기록이 있어요</h2></div><p>다른 환자나 접수를 보기 전에 현재 기록을 저장할까요?</p><div class="dialog-actions"><button id="stay-editor" class="secondary">계속 작성</button><button id="discard-editor" class="secondary">변경 버리기</button><button id="save-editor" class="primary">저장 후 이동</button></div></dialog>
+</body>
+</html>
