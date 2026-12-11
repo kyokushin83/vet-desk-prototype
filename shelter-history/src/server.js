@@ -174,7 +174,8 @@ export async function handler(req,env,ctx){
    fail(404,'요청한 기능을 찾을 수 없습니다.');
   }
   if(req.method!=='GET'&&req.method!=='HEAD')fail(405,'지원하지 않는 요청입니다.');
-  const asset=env.FILES[path==='/'?'/index.html':path];if(!asset)return new Response('Not found',{status:404});
+  if(path==='/hospital')return Response.redirect(url.origin+'/hospital/',302);
+  const asset=env.FILES[path.endsWith('/')?path+'index.html':path];if(!asset)return new Response('Not found',{status:404});
   return new Response(req.method==='HEAD'?null:asset.content,{headers:{'Content-Type':asset.type,'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-cache','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'"}});
  }catch(error){return json({error:error.status?error.message:'요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.'},error.status||500)}
 }
