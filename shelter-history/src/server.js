@@ -22,17 +22,21 @@ async function userFor(req,env){
  if(!token)fail(401,'체험 계정을 선택해주세요.');
  const session=await env.DB.prepare('SELECT * FROM sessions WHERE token=? AND expires_at>?').bind(await hash(token),now()).first();
  if(!session||!demoAccounts[session.account_id])fail(401,'세션이 만료되었습니다. 다시 로그인해주세요.');
- const {password,...user}=demoAccounts[session.account_id];return user;
+ const {password,...user}=demoAccounts[session.account_id];
+ return {...user,demo:true,selectedShelter:session.selected_shelter?JSON.parse(session.selected_shelter):null,_sessionHash:await hash(token)};
 }
 async function allowedCenters(db,user){
  if(user.role==='government')return (await db.prepare('SELECT * FROM centers WHERE authority=?').bind(user.authority).all()).results;
- return (await db.prepare('SELECT * FROM centers WHERE id=?').bind(user.centerId).all()).results;
+ const centers=(await db.prepare('SELECT * FROM centers WHERE id=?').bind(user.centerId).all()).results;
+ return user.demo?centers.map(c=>({...c,name:user.selectedShelter?`체험 · ${user.selectedShelter.name}`:c.name,shelter_code:user.selectedShelter?.code||null})):centers;
 }
 async function getAnimal(db,user,animalId){
  const row=await db.prepare('SELECT * FROM animals WHERE id=?').bind(animalId).first();
  const centers=await allowedCenters(db,user);
  if(!row||!centers.some(c=>c.id===row.center_id))fail(404,'동물을 찾을 수 없거나 접근 권한이 없습니다.');
- return {...JSON.parse(row.data),id:row.id,centerId:row.center_id,updatedAt:row.updated_at};
+ const animal={...JSON.parse(row.data),id:row.id,centerId:row.center_id,updatedAt:row.updated_at};
+ if(user.demo&&user.selectedShelter&&animal.sourceShelterCode!==user.selectedShelter.code&&animal.sourceShelter!==user.selectedShelter.name)fail(404,'현재 선택한 체험 보호소의 동물이 아닙니다.');
+ return animal;
 }
 function requireStaff(user){if(!['center','vet'].includes(user.role))fail(403,'보호센터 담당자만 변경할 수 있습니다.')}
 async function apiCall(env,operation,params){
@@ -96,10 +100,15 @@ export async function handler(req,env,ctx){
     const centers=await allowedCenters(env.DB,user);const ids=centers.map(c=>c.id);const placeholders=ids.map(()=>'?').join(',');
     const animals=ids.length?(await env.DB.prepare(`SELECT * FROM animals WHERE center_id IN (${placeholders}) ORDER BY updated_at DESC`).bind(...ids).all()).results:[];
     const events=ids.length?(await env.DB.prepare(`SELECT * FROM events WHERE center_id IN (${placeholders}) ORDER BY happened_at DESC,created_at DESC LIMIT 5000`).bind(...ids).all()).results:[];
-    return json({user,centers,animals:animals.map(r=>({...JSON.parse(r.data),id:r.id,centerId:r.center_id,updatedAt:r.updated_at})),events:events.map(e=>({...e,data:JSON.parse(e.data)})),today:day(),apiConfigured:!!env.ANIMAL_API_KEY});
+    let visibleAnimals=animals.map(r=>({...JSON.parse(r.data),id:r.id,centerId:r.center_id,updatedAt:r.updated_at}));
+    if(user.demo&&user.selectedShelter)visibleAnimals=visibleAnimals.filter(a=>a.sourceShelterCode===user.selectedShelter.code||a.sourceShelter===user.selectedShelter.name);
+    else if(user.demo&&user.role!=='government')visibleAnimals=visibleAnimals.filter(a=>a.source!=='api');
+    const visibleIds=new Set(visibleAnimals.map(a=>a.id));const {_sessionHash,...publicUser}=user;
+    return json({user:publicUser,centers,animals:visibleAnimals,events:events.filter(e=>visibleIds.has(e.animal_id)).map(e=>({...e,data:JSON.parse(e.data)})),today:day(),apiConfigured:!!env.ANIMAL_API_KEY});
    }
    if(path==='/api/animals'&&req.method==='POST'){
     requireStaff(user);const b=await body(req);const a={id:id(),centerId:user.centerId,name:text(b.name,50),breed:text(b.breed,80),species:text(b.species,10),sex:text(b.sex,10),age:text(b.age,50),weight:'',status:'보호중',health:text(b.health,30)||'관찰 필요',enteredAt:text(b.enteredAt,10),noticeNo:text(b.noticeNo,60),note:text(b.note,1000),source:'manual',sourceStatus:null,image:null,coat:'#d3b998',lastCheck:null,createdAt:now()};
+    if(user.demo&&user.selectedShelter){a.sourceShelterCode=user.selectedShelter.code;a.sourceShelter=user.selectedShelter.name;}
     if(!a.name||!['개','고양이','기타'].includes(a.species)||!['수컷','암컷','미상'].includes(a.sex))fail(400,'이름, 동물 종류와 성별을 확인해주세요.');
     if(!/^\d{4}-\d{2}-\d{2}$/.test(a.enteredAt)||!Number.isFinite(Date.parse(a.enteredAt))||a.enteredAt>day())fail(400,'입소일을 확인해주세요.');
     if(!['양호','주의','관찰 필요','위급'].includes(a.health))fail(400,'건강 상태를 확인해주세요.');
@@ -133,7 +142,7 @@ export async function handler(req,env,ctx){
      for(let page=1;page<=20;page++){const result=await apiCall(env,'abandonmentPublic',{care_reg_no:code,state,numOfRows:1000,pageNo:page});fetched.push(...result.items);read+=result.items.length;if(read>=result.total||!result.items.length)break;if(page===20)fail(502,'조회 대상이 많아 동기화를 완료하지 못했습니다. 데이터 반영은 하지 않았습니다.');}
     }
     const all=[...new Map(fetched.filter(r=>r.desertionNo).map(r=>[String(r.desertionNo),r])).values()];
-    const currentCenter=(await allowedCenters(env.DB,user))[0];if(currentCenter.shelter_code&&currentCenter.shelter_code!==code)fail(409,'이미 다른 공공 보호소와 연결된 센터입니다. 관리자 확인이 필요합니다.');
+    const currentCenter=(await allowedCenters(env.DB,user))[0];if(!user.demo&&currentCenter.shelter_code&&currentCenter.shelter_code!==code)fail(409,'이미 다른 공공 보호소와 연결된 센터입니다. 관리자 확인이 필요합니다.');
     const existing=(await env.DB.prepare('SELECT id,data FROM animals WHERE center_id=?').bind(user.centerId).all()).results;
     const existingMap=new Map(existing.map(r=>[r.id,JSON.parse(r.data)]));
     const statements=[];let created=0,updated=0;
@@ -141,21 +150,22 @@ export async function handler(req,env,ctx){
      if(raw.careRegNo&&String(raw.careRegNo)!==code)continue;
      const animalId=`api-${user.centerId}-${raw.desertionNo}`;
      const old=existingMap.get(animalId)||null;
-     const species=raw.upKindNm||String(raw.kindNm||'').includes('[고양이]')&&'고양이'||'개';
+     const species=raw.upKindNm||(String(raw.kindNm||raw.kindFullNm||'').includes('[고양이]')?'고양이':'개');
      const initialStatus=String(raw.processState||'').includes('입양')?'입양':String(raw.processState||'').includes('반환')?'반환':String(raw.processState||'').includes('자연사')?'자연사':String(raw.processState||'').includes('안락사')?'안락사':'보호중';
-     const a={...old,id:animalId,centerId:user.centerId,name:old?.name||String(raw.kindNm||raw.kindFullNm||'구조동물').replace(/^\[.*?\]\s*/,''),species:species==='고양이'?'고양이':species==='개'?'개':'기타',breed:String(raw.kindNm||raw.kindFullNm||'미상').replace(/^\[.*?\]\s*/,''),sex:raw.sexCd==='M'?'수컷':raw.sexCd==='F'?'암컷':'미상',age:String(raw.age||'미상'),weight:old?.weight||String(raw.weight||'').replace(/[^\d.]/g,''),enteredAt:String(raw.happenDt||'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')||day(),noticeNo:raw.noticeNo||String(raw.desertionNo),status:old?.status||initialStatus,health:old?.health||'관찰 필요',note:old?.note||'공공 API에서 가져온 공고입니다. 현재 건강 상태는 담당자가 확인해야 합니다.',lastCheck:old?.lastCheck||null,image:/^https:\/\//.test(raw.popfile1||raw.popfile||'')?(raw.popfile1||raw.popfile):null,coat:'#c5ad92',source:'api',sourceStatus:String(raw.processState||'미상'),sourceShelter:String(shelter.careNm),sourceUpdatedAt:now(),createdAt:old?.createdAt||now()};
+     const a={...old,id:animalId,centerId:user.centerId,name:old?.name||String(raw.kindNm||raw.kindFullNm||'구조동물').replace(/^\[.*?\]\s*/,''),species:species==='고양이'?'고양이':species==='개'?'개':'기타',breed:String(raw.kindNm||raw.kindFullNm||'미상').replace(/^\[.*?\]\s*/,''),sex:raw.sexCd==='M'?'수컷':raw.sexCd==='F'?'암컷':'미상',age:String(raw.age||'미상'),weight:old?.weight||String(raw.weight||'').replace(/[^\d.]/g,''),enteredAt:String(raw.happenDt||'').replace(/^(\d{4})(\d{2})(\d{2})$/,'$1-$2-$3')||day(),noticeNo:raw.noticeNo||String(raw.desertionNo),status:old?.status||initialStatus,health:old?.health||'관찰 필요',note:old?.note||'공공 API에서 가져온 공고입니다. 현재 건강 상태는 담당자가 확인해야 합니다.',lastCheck:old?.lastCheck||null,image:publicPhoto(raw.popfile1||raw.popfile||raw.filename),coat:'#c5ad92',source:'api',sourceStatus:String(raw.processState||'미상'),sourceShelter:String(shelter.careNm),sourceShelterCode:code,sourceUpdatedAt:now(),createdAt:old?.createdAt||now()};
      if(old){
       updated++;
-      statements.push(env.DB.prepare("UPDATE animals SET data=json_set(data, '$.sourceStatus', ?, '$.sourceUpdatedAt', ?, '$.image', ?, '$.sourceShelter', ?),updated_at=? WHERE id=? AND center_id=?").bind(a.sourceStatus,a.sourceUpdatedAt,a.image,a.sourceShelter,now(),a.id,a.centerId));
+      statements.push(env.DB.prepare("UPDATE animals SET data=json_set(data, '$.sourceStatus', ?, '$.sourceUpdatedAt', ?, '$.image', ?, '$.sourceShelter', ?, '$.sourceShelterCode', ?),updated_at=? WHERE id=? AND center_id=?").bind(a.sourceStatus,a.sourceUpdatedAt,a.image,a.sourceShelter,code,now(),a.id,a.centerId));
      }else{
       created++;
       statements.push(env.DB.prepare('INSERT OR IGNORE INTO animals (id,center_id,data,updated_at) VALUES (?,?,?,?)').bind(a.id,a.centerId,JSON.stringify(a),now()));
       statements.push(env.DB.prepare('INSERT OR IGNORE INTO events (id,animal_id,center_id,kind,data,author,actor_role,happened_at,created_at) VALUES (?,?,?,?,?,?,?,?,?)').bind(a.id+'-import',a.id,a.centerId,'공공연동',JSON.stringify({title:'공공 공고 가져오기',body:`${shelter.careNm} / 원본 처리 상태: ${a.sourceStatus}. 건강 상태와 내부 관리 상태는 별도 확인이 필요합니다.`}),'공공 API','system',now(),now()));
      }
     }
-    await env.DB.prepare('UPDATE centers SET shelter_code=? WHERE id=?').bind(code,user.centerId).run();
+    if(!user.demo)await env.DB.prepare('UPDATE centers SET shelter_code=? WHERE id=?').bind(code,user.centerId).run();
     // Fetch every page first; idempotent bounded batches support retry without duplicate histories.
     try{for(let start=0;start<statements.length;start+=80)await env.DB.batch(statements.slice(start,start+80))}catch{fail(502,'일부 공고 반영 중 오류가 발생했습니다. 같은 보호소로 다시 가져오면 이어서 갱신합니다. 기존 관리 이력은 보존됩니다.');}
+    if(user.demo)await env.DB.prepare('UPDATE sessions SET selected_shelter=? WHERE token=?').bind(JSON.stringify({code,name:String(shelter.careNm),sido,sigungu}),user._sessionHash).run();
     return json({ok:true,created,updated,shelter:shelter.careNm});
    }
    if(path==='/api/local-key'&&req.method==='POST'){
@@ -169,3 +179,4 @@ export async function handler(req,env,ctx){
  }catch(error){return json({error:error.status?error.message:'요청을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.'},error.status||500)}
 }
 function dayFrom(d){return d.toLocaleDateString('sv-SE',{timeZone:'Asia/Seoul'})}
+function publicPhoto(value){try{const u=new URL(value);if(u.protocol==='http:'&&(u.hostname==='animal.go.kr'||u.hostname.endsWith('.animal.go.kr')))u.protocol='https:';return u.protocol==='https:'?u.href:null}catch{return null}}
