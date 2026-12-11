@@ -8,3 +8,5 @@ private-data/
 exports/
 .DS_Store
 Thumbs.db
+site-checkout/
+*.tar.gz

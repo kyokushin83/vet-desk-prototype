@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, animal_id TEXT NOT NULL REFERENCES animals(id), center_id TEXT NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL, author TEXT NOT NULL, actor_role TEXT NOT NULL, happened_at TEXT NOT NULL, created_at TEXT NOT NULL);

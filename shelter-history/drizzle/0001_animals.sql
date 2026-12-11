@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS animals (id TEXT PRIMARY KEY, center_id TEXT NOT NULL REFERENCES centers(id), data TEXT NOT NULL, updated_at TEXT NOT NULL);

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, account_id TEXT NOT NULL, expires_at TEXT NOT NULL);
