@@ -1,6 +1,7 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const domain=require('../chart-domain.js');
+test('manual lab metadata validates categories and time without deriving an interpretation',()=>{const db=domain.ensure({patients:[{id:'p'}]}),r={patientId:'p',date:'2026-12-14',panel:'병성검사',time:'12:00',analyte:'가상 검사',value:'가상 정성 결과',low:'',high:'',interpretation:'미선택'};domain.validate('labResults',r,db);assert.equal(domain.flag(r),'');assert.equal(r.interpretation,'미선택');for(const extra of [{panel:'unknown'},{time:'24:00'},{interpretation:'자동 확진'}])assert.throws(()=>domain.validate('labResults',{...r,...extra},db))});
 function database(){return domain.ensure({patients:[{id:'p1'},{id:'p2'}]})}
 function appointment(overrides={}){return {id:'a1',patientId:'p1',date:'2026-12-12',time:'10:00',duration:'30',provider:'가상 담당자',status:'예약',content:'가상 예약',...overrides}}
 test('existing prototype data is extended without replacing records',()=>{const db={patients:[{id:'p1'}],notes:[{s:'previous note'}]};domain.ensure(db);assert.equal(db.notes[0].s,'previous note');assert.deepEqual(db.vitals,[]);db.followups=null;assert.throws(()=>domain.ensure(db));});

@@ -5,7 +5,7 @@
  function customerRows(db){
   return (db.owners||[]).flatMap((o,index)=>{const pets=db.patients.filter(p=>p.ownerId===o.id);return (pets.length?pets:[null]).map(p=>{const dates=(db.visits||[]).filter(v=>p&&v.patientId===p.id).map(v=>dateOf(v.createdAt)).filter(Boolean).sort();return {ownerId:o.id,patientId:p?.id||'',ownerCode:String(1001+index),owner:o.name,phone:o.phone||'',email:o.email||'',address:o.address||'',ownerDate:dateOf(o.createdAt),patientCode:p?String(1001+db.patients.indexOf(p)):'',name:p?.name||'',species:p?.species||'',breed:p?.breed||'',sex:p?.sex||'',birth:p?.birth||'',status:p?(p.status||'정상'):'',patientDate:dateOf(p?.createdAt),lastVisit:dates.at(-1)||'',microchip:p?.microchip||''}})});
  }
- function customers(db,filter={}){const rows=customerRows(db).map(r=>({...r,date:filter.dateKind==='lastVisit'?r.lastVisit:r.ownerDate})).filter(r=>!(filter.from||filter.to)||r.date);return chart.filterRecords(rows,filter,r=>[r.ownerCode,r.owner,r.phone,r.email,r.patientCode,r.name,r.species,r.breed,r.microchip].join(' '))}
+ function customers(db,filter={}){const rows=customerRows(db).map(r=>({...r,date:filter.dateKind==='lastVisit'?r.lastVisit:r.ownerDate})).filter(r=>!(filter.from||filter.to)||r.date);return chart.filterRecords(rows,filter,r=>{const o=db.owners.find(o=>o.id===r.ownerId);return [r.ownerCode,r.owner,r.phone,r.email,r.patientCode,r.name,r.species,r.breed,r.microchip,...(Array.isArray(o?.contacts)?o.contacts.flatMap(c=>[c.value,c.label]):[])].join(' ')})}
  function report(db,patientId,options={}){
   const patient=db.patients.find(p=>p.id===patientId);if(!patient)throw Error('출력할 동물을 선택해주세요.');
   const owner=(db.owners||[]).find(o=>o.id===patient.ownerId),filter={from:options.from||'',to:options.to||''};
