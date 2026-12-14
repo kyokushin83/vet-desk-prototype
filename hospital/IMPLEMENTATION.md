@@ -90,3 +90,5 @@ v0.8에서는 백신 관리 창의 분류/최종 접종 요약/개별 이력 배
 수납·결제, 실제 처방전·조제·투약, 검사 의뢰 전송, 장비/PACS 연결, SMS, 보험/NIMS, 로그인·권한·서버 저장은 미구현이다. 해당 버튼을 실제 연결된 것처럼 표시하지 않는다.
 
 테스트: `node --test hospital/tests/*.test.cjs`. 실행: 저장소 루트에서 정적 서버를 실행하고 `/hospital/` 접속. 배포 전 `hospital/`의 HTML/CSS/JS 파일을 `shelter-history/public/hospital/`에 동기화한다.
+
+- 미리보기에서 Ctrl+S·F2·F4·F6이 뒤쪽 차트를 저장하거나 접수 창을 열지 않도록 차단했으며 Ctrl+S/F4 브라우저 검증을 통과했다.
