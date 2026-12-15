@@ -1,0 +1,6 @@
+'use strict';
+(function(root){
+ function safeSource(src){return typeof src==='string'&&src.length<=830000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(src)?src:''}
+ function images(db,patientId){const rows=[];for(const doc of db.soapDocuments||[]){if(doc.archived||doc.field!=='o'||(patientId!==undefined&&doc.patientId!==patientId))continue;const p=(db.patients||[]).find(p=>p.id===doc.patientId),v=(db.visits||[]).find(v=>v.id===doc.visitId&&!v.archived&&v.patientId===doc.patientId);if(!p||!v||!Array.isArray(doc.images))continue;const d=new Date(v.createdAt);if(Number.isNaN(d.getTime()))continue;const date=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');doc.images.forEach((image,index)=>{const src=safeSource(image?.src);if(src)rows.push({id:(doc.id||doc.visitId)+'|'+index,patientId:p.id,visitId:v.id,date,name:String(image.name||'첨부 이미지'),src,patientName:p.name,owner:p.owner,reason:v.reason||'',provider:v.provider||''})})}return rows.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id))}
+ const api={safeSource,images};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartAttachments=api;
+})(typeof globalThis==='undefined'?this:globalThis);
