@@ -40,7 +40,7 @@ document.addEventListener('click',event=>{const b=event.target.closest('button')
 const wardQueueButton=$('#reception-pane .queue-tabs button:nth-last-child(2)');wardQueueButton.disabled=false;wardQueueButton.dataset.practice='ward-query';
 const beforePracticeRefresh=refreshDetails;refreshDetails=function(){beforePracticeRefresh();if(vaccineWorkspace.open)renderVaccineWorkspace();if(wardDialog.open)renderWard()};
 const beforePracticeSidebar=renderSidebar;renderSidebar=function(){beforePracticeSidebar();$('#vaccines').innerHTML=practiceDomain.vaccineSummary(db,selectedPatientId,vaccineCategories).map(({name,record:r})=>`<tr><td>${esc(name)}</td><td>${esc(r?.dose||'')}</td><td>${esc(r?.date||'')}</td><td>${esc(r?.next||'')}</td></tr>`).join('')};
-const beforePracticeTimeline=renderClinicalTimeline;renderClinicalTimeline=function(){beforePracticeTimeline();clinicalToolbar.querySelector('[data-action="complete"]').disabled=!visit()||visit().status==='completed'};
+const beforePracticeTimeline=renderClinicalTimeline;renderClinicalTimeline=function(){beforePracticeTimeline();clinicalToolbar.querySelector('[data-action="complete"]').disabled=isVisitReadOnly(visit())};
 document.addEventListener('click',event=>{
  const b=event.target.closest('button');if(!b)return;
  if(b.dataset.vaccineCategory!==undefined){vaccineCategory=b.dataset.vaccineCategory;vaccineSelectedId=null;renderVaccineWorkspace()}

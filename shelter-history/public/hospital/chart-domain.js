@@ -19,7 +19,7 @@
  }
  function scoped(db,type,patientId){return (db[type]||[]).filter(r=>!r.archived&&(patientId===undefined||r.patientId===patientId)).sort((a,b)=>(b.date+' '+(b.time||'')).localeCompare(a.date+' '+(a.time||'')))}
  function flag(r){if(!String(r.value??'').trim()||!Number.isFinite(Number(r.value)))return '';const n=Number(r.value);return r.low!==''&&r.low!==undefined&&n<Number(r.low)?'L':r.high!==''&&r.high!==undefined&&n>Number(r.high)?'H':''}
- function validateVisit(db,patientId,visitId){const v=(db.visits||[]).find(v=>v.id===visitId);if(!v||v.patientId!==patientId)throw Error('동물과 연결된 진료 접수를 선택해주세요.');return v}
+ function validateVisit(db,patientId,visitId){const v=(db.visits||[]).find(v=>v.id===visitId);if(!v||v.archived||v.patientId!==patientId)throw Error('동물과 연결된 진료 접수를 선택해주세요.');return v}
  function localDay(value){const d=new Date(value);return Number.isNaN(d.getTime())?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
  function ensureOwners(db,id){if(!Array.isArray(db.owners))throw Error('고객 저장 형식이 올바르지 않습니다.');for(const p of db.patients){let owner=p.ownerId?db.owners.find(o=>o.id===p.ownerId):db.owners.find(o=>o.name===p.owner);if(!owner){owner={id:p.ownerId||id(),name:p.owner||'가상 보호자',memo:p.ownerMemo||'',extra:p.ownerExtra||'',createdAt:p.createdAt||null};db.owners.push(owner)}p.ownerId=owner.id}return db}
  function filterRecords(records,filter={},label=r=>Object.values(r).join(' ')){const {from='',to='',status='',query=''}=filter;if((from&&!validDate(from))||(to&&!validDate(to)))throw Error('조회 날짜를 확인해주세요.');if(from&&to&&from>to)throw Error('시작일은 종료일보다 늦을 수 없습니다.');const terms=query.trim().toLocaleLowerCase('ko').split(/\s+/).filter(Boolean);return records.filter(r=>(!from||r.date>=from)&&(!to||r.date<=to)&&(!status||r.status===status)&&terms.every(term=>String(label(r)).toLocaleLowerCase('ko').includes(term)))}
@@ -36,7 +36,7 @@
   const a=(db.appointments||[]).find(a=>a.id===id&&!a.archived);if(!a||a.status==='취소')throw Error('접수할 예약을 선택해주세요.');if(!validDate(today)||a.date!==today)throw Error('당일 예약만 접수할 수 있습니다.');if(!db.patients.some(p=>p.id===a.patientId))throw Error('예약 동물 정보를 확인해주세요.');
   if(a.visitId){const linked=validateVisit(db,a.patientId,a.visitId);if(a.status!=='내원'||localDay(linked.createdAt)!==today)throw Error('연결된 접수의 날짜와 상태를 확인해주세요.');return {appointment:a,visit:linked,create:false,changed:false}}
   const dateOf=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
-  const existing=(db.visits||[]).find(v=>v.patientId===a.patientId&&v.status!=='completed'&&dateOf(v.createdAt)===today);if(a.status!=='예약'&&!existing)throw Error('이미 내원 표시된 예약입니다. 기존 접수 내역을 확인해주세요.');
+  const existing=(db.visits||[]).find(v=>v.patientId===a.patientId&&!v.archived&&v.status!=='completed'&&dateOf(v.createdAt)===today);if(a.status!=='예약'&&!existing)throw Error('이미 내원 표시된 예약입니다. 기존 접수 내역을 확인해주세요.');
   if(dateOf(stamp)!==today||!newId||(!existing&&db.visits.some(v=>v.id===newId)))throw Error('접수 일시를 확인해주세요.');const visit=existing||{id:newId,patientId:a.patientId,createdAt:stamp,reason:a.content,provider:a.provider,status:'waiting'};
   return {appointment:{...a,status:'내원',visitId:visit.id,arrivedAt:stamp},visit,create:!existing,changed:true};
  }
