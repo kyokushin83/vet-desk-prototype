@@ -1,0 +1,7 @@
+'use strict';
+(function(root){
+ const chart=typeof module!=='undefined'&&module.exports?require('./chart-domain.js'):root.ChartDomain;
+ const metrics={weight:{label:'체중',unit:'kg'},temperature:{label:'체온',unit:'℃'},pulse:{label:'맥박',unit:'회/분'},respiration:{label:'호흡수',unit:'회/분'},systolic:{label:'수축기 혈압',unit:'mmHg'},diastolic:{label:'이완기 혈압',unit:'mmHg'},bsa:{label:'BSA',unit:'㎡'}};
+ function series(records,patientId,key,options={}){if(!patientId||!Object.hasOwn(metrics,key))throw Error('동물과 비교할 측정 항목을 선택해주세요.');const limit=options.limit??30;if(!Number.isInteger(limit)||limit<1||limit>30)throw Error('추이는 최근 1~30개 측정값을 표시합니다.');const rows=chart.filterRecords(records.filter(r=>r.patientId===patientId&&!r.archived&&chart.validDate(r.date)&&(!r.time||Number.isFinite(chart.minutes(r.time)))&&String(r[key]??'').trim()!==''&&Number.isFinite(Number(r[key]))),{from:options.from||'',to:options.to||''}).slice().sort((a,b)=>(a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||''))||String(a.id).localeCompare(String(b.id)));return {key,...metrics[key],total:rows.length,omitted:Math.max(0,rows.length-limit),points:rows.slice(-limit).map(r=>({id:r.id,date:r.date,time:r.time||'',value:Number(r[key]),display:String(r[key]),provider:r.provider||''}))}}
+ const api={metrics,series};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartVitalTrend=api;
+})(typeof globalThis==='undefined'?this:globalThis);
