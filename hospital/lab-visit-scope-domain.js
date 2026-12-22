@@ -1,0 +1,6 @@
+'use strict';
+(function(root){
+ function visits(db,patientId){if(!(db.patients||[]).some(p=>p.id===patientId))throw Error('검사를 조회할 동물을 선택해주세요.');return (db.visits||[]).filter(v=>v.patientId===patientId&&!v.archived).slice().sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(a.id).localeCompare(String(b.id)))}
+ function filter(db,patientId,rows,scope='',currentVisitId=null){const available=visits(db,patientId),map=new Map(available.map(v=>[v.id,v]));if(!Array.isArray(rows))throw Error('검사 조회 자료를 확인해주세요.');if(typeof scope!=='string')throw Error('검사 진료 범위를 선택해주세요.');let target=null;if(scope==='current'){if(!map.has(currentVisitId))throw Error('같은 동물의 현재 진료를 먼저 선택해주세요. 조회 범위를 자동으로 넓히지 않았습니다.');target=currentVisitId}else if(scope.startsWith('visit:')){target=scope.slice(6);if(!map.has(target))throw Error('선택한 진료 연결을 확인해주세요. 보관·다른 동물의 진료를 대신 조회하지 않습니다.')}else if(!['','unlinked','unverified'].includes(scope))throw Error('검사 진료 범위를 확인해주세요.');return rows.filter(r=>r.patientId===patientId&&!r.archived&&(!scope||(target!==null?r.visitId===target:scope==='unlinked'?!r.visitId:!!r.visitId&&!map.has(r.visitId))))}
+ const api={visits,filter};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartLabVisitScope=api;
+})(typeof globalThis==='undefined'?this:globalThis);
