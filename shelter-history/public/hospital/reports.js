@@ -70,6 +70,7 @@ function buildReport(){
  tables.vaccines.splice(2,0,['product','제품명']);
  tables.labResults.splice(1,0,['panel','분류']);tables.labResults.push(['interpretation','직접 판독']);
  for(const [key,label]of reportSections)if(tables[key]&&sections.has(key)){html+=reportTable(label,report[key],tables[key]);if(key==='labResults')html+=report.labResults.filter(r=>r.sample||r.provider||r.memo).map(r=>`<section class="report-soap"><h4>${esc(r.date)} ${esc(r.time||'')} · ${esc(r.analyte)}</h4><p>${esc([r.sample?'검체/부위: '+r.sample:'',r.provider?'담당/기관: '+r.provider:''].filter(Boolean).join(' / '))}</p><p class="report-text">${esc(r.memo||'')}</p></section>`).join('')}
+ const linkWarnings=reportSections.filter(([key])=>sections.has(key)&&report.linkExclusions?.[key]).map(([key,label])=>`${label} ${report.linkExclusions[key]}건`);if(linkWarnings.length)html+=`<p class="report-text">진료·입원 연결을 확인할 수 없어 제외한 기록: ${esc(linkWarnings.join(' / '))}. 원본의 연결 정보를 확인해주세요.</p>`;
  html+='<footer class="report-footer">브라우저에 저장된 가상 기록의 사본입니다. 장비·처방·수납 자료는 연결되어 있지 않습니다.</footer>';
  $('#report-paper').innerHTML=html;$('#report-preview-summary').textContent=p.name+' · '+(range?from+' ~ '+to:'전체 기간');
 }
