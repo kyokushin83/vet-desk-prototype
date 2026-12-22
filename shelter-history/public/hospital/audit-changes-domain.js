@@ -3,7 +3,7 @@
  const common={name:'이름',date:'기준일',time:'시각',status:'상태',archived:'보관 여부',content:'내용',memo:'메모',provider:'담당자',patientId:'동물 식별번호',ownerId:'고객 식별번호',owner:'소속 고객 이름',visitId:'연결 진료 식별번호',reason:'사유'};
  const specs={
   owners:{name:'고객 이름',gender:'성별',birth:'생년월일',source:'내원 경로',customerType:'고객 분류',lifecycleStatus:'고객 상태',memo:'고객 메모',extra:'고객 기타정보'},
-  patients:{name:'동물 이름',ownerId:'소속 고객 식별번호',owner:'소속 고객 이름',species:'종',breed:'품종',sex:'성별',birth:'생년월일',doctor:'담당자',status:'동물 상태',animalMemo:'동물 메모',animalAlert:'진료 특이사항'},
+  patients:{name:'동물 이름',ownerId:'소속 고객 식별번호',owner:'소속 고객 이름',species:'종',breed:'품종',sex:'성별',birth:'생년월일',doctor:'담당자',status:'동물 상태',animalMemo:'동물 메모',animalAlert:'진료 특이사항',microchip:'동물등록번호',color:'털색 / 외형',neuterDate:'중성화일'},
   visits:{patientId:common.patientId,reason:'내원 사유',provider:common.provider,room:'진료실',department:'진료과목',purpose:'접수 구분',status:common.status,archived:common.archived},
   appointments:{patientId:common.patientId,date:'예약일',time:'예약 시각',duration:'소요 시간',provider:common.provider,status:common.status,content:common.content,memo:common.memo},
   admissions:{patientId:common.patientId,kind:'입원 / 호텔 구분',date:'입실일',endDate:'퇴실일',location:'병실',status:common.status,provider:common.provider,content:'입원 사유',memo:common.memo,dischargeMemo:'퇴원 안내',archived:common.archived},

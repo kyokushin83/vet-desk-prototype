@@ -1,7 +1,7 @@
 'use strict';
 (function(root){
  const chart=typeof module!=='undefined'&&module.exports?require('./chart-domain.js'):root.ChartDomain;
- const statuses=Object.freeze(['정상','사망']);
+ const statuses=Object.freeze(['정상','관찰','보호','입원','사망']);
  function status(p){const value=p?.status??'정상';if(!statuses.includes(value))throw Error('기존 동물 상태를 확인해주세요. 지원하지 않는 상태를 덮어쓰지 않습니다.');return value}
  function stamp(at){if(typeof at!=='string'||!Number.isFinite(Date.parse(at))||new Date(at).toISOString()!==at)throw Error('상태 기록 시각을 확인해주세요.');return at}
  function reason(value){if(typeof value!=='string'||!value.trim()||value.trim().length>1000||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))throw Error('변경 사유를 1~1,000자로 입력해주세요.');return value.trim()}

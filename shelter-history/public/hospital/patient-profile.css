@@ -1,0 +1,2 @@
+.patient-profile-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 15px;border-top:1px solid #ccd5df}.patient-profile-fields>label{display:grid;gap:5px;font-size:12px}.patient-profile-fields>p{grid-column:1/-1}#animal-info .info-table td{overflow-wrap:anywhere}
+#animal-info{overflow:auto}

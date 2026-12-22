@@ -16,7 +16,7 @@ const beforeContactsPatient=renderPatient;renderPatient=function(){beforeContact
 const beforeContactsLookup=renderLookup;renderLookup=function(){
  if(!registryReadable)return beforeContactsLookup();const terms=$('#search').value.trim().toLocaleLowerCase('ko').split(/\s+/).filter(Boolean),matches=value=>terms.every(term=>value.toLocaleLowerCase('ko').includes(term));
  const ownerText=o=>[o?.name,o?.phone,o?.email,...(Array.isArray(o?.contacts)?o.contacts.flatMap(r=>[r.value,r.label]):[])].join(' ');
- const pets=db.patients.filter(p=>matches([p.name,p.owner,p.breed,p.id,numberFor(p),ownerText(db.owners.find(o=>o.id===p.ownerId))].join(' ')));
+ const pets=db.patients.filter(p=>matches([p.name,p.owner,p.breed,p.id,p.microchip,p.color,numberFor(p),ownerText(db.owners.find(o=>o.id===p.ownerId))].join(' ')));
  const owners=db.owners.filter(o=>!db.patients.some(p=>p.ownerId===o.id)&&matches(ownerText(o)));
  $('#patient-list').innerHTML=pets.map(p=>`<button class="patient-item" data-patient="${esc(p.id)}"><span>${p.species==='고양이'?'猫':'犬'}</span><div><strong>${esc(p.name)}</strong><small>${esc(p.owner)} · ${esc(p.breed)} · ${numberFor(p)}</small></div></button>`).join('')+owners.map(o=>`<button class="patient-item" data-owner-record="${esc(o.id)}"><span>고객</span><div><strong>${esc(o.name)}</strong><small>등록 동물 없음 · 동물 등록 가능</small></div></button>`).join('')||'<p class="detail-empty">검색 결과가 없습니다.</p>';
 };
