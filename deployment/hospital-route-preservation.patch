@@ -1,0 +1,24 @@
+diff --git a/src/server.js b/src/server.js
+index 6823f1b..893e116 100644
+--- a/src/server.js
++++ b/src/server.js
+@@ -97,7 +97,7 @@ export async function handler(req,env,ctx){
+  try{
+   const relayResponse=await publicAnimalRelay(req,env,apiCall);if(relayResponse)return relayResponse;
+   const transferResponse=await transferExport(req,env);if(transferResponse)return transferResponse;
+-  if(env.CARELOG_REPLACEMENT_ORIGIN==='https://carelog-ypet.pages.dev'&&!path.startsWith('/browser-transfer/')){if(req.method==='GET'||req.method==='HEAD')return Response.redirect(env.CARELOG_REPLACEMENT_ORIGIN+url.pathname+url.search,307);fail(503,'새 주소 https://carelog-ypet.pages.dev 에서 계속 이용해주세요.');}
++  if(env.CARELOG_REPLACEMENT_ORIGIN==='https://carelog-ypet.pages.dev'&&!path.startsWith('/browser-transfer/')&&path!=='/hospital'&&!path.startsWith('/hospital/')){if(req.method==='GET'||req.method==='HEAD')return Response.redirect(env.CARELOG_REPLACEMENT_ORIGIN+url.pathname+url.search,307);fail(503,'새 주소 https://carelog-ypet.pages.dev 에서 계속 이용해주세요.');}
+   if(req.method!=='GET'&&req.method!=='HEAD'){
+    const origin=req.headers.get('origin');if(origin!==url.origin)fail(403,'허용되지 않은 요청입니다.');
+    const binaryUpload=req.method==='PUT'&&((path==='/api/adoption/customer/pdf'||/^\/api\/adoption\/cases\/[a-f0-9-]+\/edit-pdf$/.test(path))&&req.headers.get('content-type')==='application/pdf'||/^\/api\/animal-documents\/[a-f0-9-]+\/content$/.test(path)&&['application/pdf','image/jpeg','image/png','image/webp'].includes(req.headers.get('content-type')));if(!binaryUpload&&!req.headers.get('content-type')?.startsWith('application/json'))fail(415,'JSON 요청이 필요합니다.');
+diff --git a/tests/hospital-route-preservation.test.mjs b/tests/hospital-route-preservation.test.mjs
+new file mode 100644
+index 0000000..0444734
+--- /dev/null
++++ b/tests/hospital-route-preservation.test.mjs
+@@ -0,0 +1,5 @@
++import {test} from 'node:test';import assert from 'node:assert/strict';import {handler} from '../src/server.js';
++const origin='https://animal-care-history.workspace-321309.chatgpt.site',replacement='https://carelog-ypet.pages.dev';
++const env={CARELOG_REPLACEMENT_ORIGIN:replacement,FILES:{'/hospital/index.html':{content:'<p>fictional hospital demo</p>',type:'text/html'},'/hospital/app.js':{content:'/* fictional chart */',type:'text/javascript'},'/browser-transfer/index.html':{content:'transfer page',type:'text/html'}}};
++test('shelter redirect preserves hospital document and same-origin chart assets',async()=>{for(const path of ['/hospital/','/hospital/app.js?v=0.38.1']){const response=await handler(new Request(origin+path),env,{});assert.equal(response.status,200);assert.equal(response.headers.get('location'),null);assert.match(await response.text(),/fictional/)}const missing=await handler(new Request(origin+'/hospital/missing.js'),env,{});assert.equal(missing.status,404);assert.equal(missing.headers.get('location'),null);const transfer=await handler(new Request(origin+'/browser-transfer/'),env,{});assert.equal(transfer.status,200)});
++test('shelter pages and APIs keep the existing replacement policy and hospital-like prefixes gain no exception',async()=>{for(const path of ['/','/api/config','/hospital-other/app.js']){const response=await handler(new Request(origin+path),env,{});assert.equal(response.status,307);assert.equal(response.headers.get('location'),replacement+path)}const response=await handler(new Request(origin+'/api/login',{method:'POST',headers:{'content-type':'application/json'},body:'{}'}),env,{});assert.equal(response.status,503)});
