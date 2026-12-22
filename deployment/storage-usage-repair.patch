@@ -1,0 +1,60 @@
+diff --git a/drizzle/0021_storage_usage.sql b/drizzle/0021_storage_usage.sql
+index b9d4b27..3312f27 100644
+--- a/drizzle/0021_storage_usage.sql
++++ b/drizzle/0021_storage_usage.sql
+@@ -1,3 +1,3 @@
+-CREATE TABLE storage_operation_counts (period TEXT NOT NULL,kind TEXT NOT NULL,requests INTEGER NOT NULL DEFAULT 0,first_seen TEXT NOT NULL,last_seen TEXT NOT NULL,PRIMARY KEY(period,kind));
++CREATE TABLE IF NOT EXISTS storage_operation_counts (period TEXT NOT NULL,kind TEXT NOT NULL,requests INTEGER NOT NULL DEFAULT 0,first_seen TEXT NOT NULL,last_seen TEXT NOT NULL,PRIMARY KEY(period,kind));
+ --> statement-breakpoint
+-CREATE TABLE storage_usage_cache (id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL);
++CREATE TABLE IF NOT EXISTS storage_usage_cache (id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL);
+diff --git a/src/storage-usage.js b/src/storage-usage.js
+index 045f86d..b30ac1f 100644
+--- a/src/storage-usage.js
++++ b/src/storage-usage.js
+@@ -1,5 +1,3 @@
+-const storageUsageSchemas=new WeakMap();
+-async function ensureStorageUsageSchema(db){let ready=storageUsageSchemas.get(db);if(!ready){ready=db.batch([db.prepare('CREATE TABLE IF NOT EXISTS storage_operation_counts (period TEXT NOT NULL,kind TEXT NOT NULL,requests INTEGER NOT NULL DEFAULT 0,first_seen TEXT NOT NULL,last_seen TEXT NOT NULL,PRIMARY KEY(period,kind))'),db.prepare('CREATE TABLE IF NOT EXISTS storage_usage_cache (id TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at TEXT NOT NULL)')]);storageUsageSchemas.set(db,ready);ready.catch(()=>storageUsageSchemas.delete(db))}await ready}
+ const usageClassA=new Set(['ListBuckets','PutBucket','ListObjects','ListObjectsV2','PutObject','CopyObject','CompleteMultipartUpload','CreateMultipartUpload','LifecycleStorageTierTransition','ListMultipartUploads','UploadPart','UploadPartCopy','ListParts','PutBucketEncryption','PutBucketCors','PutBucketLifecycleConfiguration']);
+ const usageClassB=new Set(['HeadBucket','HeadObject','GetObject','UsageSummary','GetBucketEncryption','GetBucketCors','GetBucketLifecycleConfiguration']);
+ export function storageUsageWindow(value,billingDay=1){const d=new Date(value),day=Math.max(1,Math.min(31,Number(billingDay)||1));const at=(year,month)=>new Date(Date.UTC(year,month,Math.min(day,new Date(Date.UTC(year,month+1,0)).getUTCDate())));let start=at(d.getUTCFullYear(),d.getUTCMonth());if(start>d)start=at(d.getUTCFullYear(),d.getUTCMonth()-1);const end=at(start.getUTCFullYear(),start.getUTCMonth()+1);return {start:start.toISOString(),end:end.toISOString()}}
+@@ -7,7 +5,7 @@ export function storageUsageLevel(used,limit){if(used===null||used===undefined||
+ export function meterDocumentStorage(bucket,db){
+  const kinds={put:'A',list:'A',get:'B',head:'B'},methods=new Map();
+  return new Proxy(bucket,{get(target,key){const value=Reflect.get(target,key,target);if(typeof value!=='function')return value;if(methods.has(key))return methods.get(key);const method=async(...args)=>{
+-  if(kinds[key]){const stamp=new Date().toISOString();try{await ensureStorageUsageSchema(db);await db.prepare('INSERT INTO storage_operation_counts(period,kind,requests,first_seen,last_seen) VALUES(?,?,1,?,?) ON CONFLICT(period,kind) DO UPDATE SET requests=requests+1,last_seen=excluded.last_seen').bind(stamp.slice(0,10),kinds[key],stamp,stamp).run()}catch{console.warn('Storage usage counter unavailable')}}
++  if(kinds[key]){const stamp=new Date().toISOString();try{await db.prepare('INSERT INTO storage_operation_counts(period,kind,requests,first_seen,last_seen) VALUES(?,?,1,?,?) ON CONFLICT(period,kind) DO UPDATE SET requests=requests+1,last_seen=excluded.last_seen').bind(stamp.slice(0,10),kinds[key],stamp,stamp).run()}catch{console.warn('Storage usage counter unavailable')}}
+   return value.apply(target,args);
+  };methods.set(key,method);return method}});
+ }
+@@ -20,7 +18,7 @@ async function accountStorageAnalytics(env,stamp,window){
+  }catch{return {connected:false,reason:'request-failed'}}
+ }
+ export async function readStorageUsage(env,{refresh=false}={}){
+- await ensureStorageUsageSchema(env.DB);
++ 
+  const stamp=new Date().toISOString(),db=env.DB,window=storageUsageWindow(stamp,env.USAGE_BILLING_DAY),cached=await db.prepare("SELECT payload,updated_at FROM storage_usage_cache WHERE id='current'").first();
+  if(cached&&Date.parse(stamp)-Date.parse(cached.updated_at)<(refresh?60000:300000))return JSON.parse(cached.payload);
+  let bytes=null,objects=0,complete=false;
+diff --git a/tests/storage-usage-migration.test.mjs b/tests/storage-usage-migration.test.mjs
+new file mode 100644
+index 0000000..50408a2
+--- /dev/null
++++ b/tests/storage-usage-migration.test.mjs
+@@ -0,0 +1,5 @@
++import {test} from 'node:test';
++import assert from 'node:assert/strict';
++import {DatabaseSync} from 'node:sqlite';
++import {readFileSync} from 'node:fs';
++test('storage usage migration supports fresh and previously initialized tables while preserving saved rows',()=>{const sql=readFileSync(new URL('../drizzle/0021_storage_usage.sql',import.meta.url),'utf8'),db=new DatabaseSync(':memory:');try{db.exec(sql);db.prepare('INSERT INTO storage_operation_counts(period,kind,requests,first_seen,last_seen) VALUES(?,?,?,?,?)').run('2026-12-22','classA',7,'first-qa','last-qa');db.prepare('INSERT INTO storage_usage_cache(id,payload,updated_at) VALUES(?,?,?)').run('current','{"fictional":true}','qa-time');db.exec(sql);db.exec(sql);assert.equal(db.prepare('SELECT requests FROM storage_operation_counts').get().requests,7);assert.equal(db.prepare('SELECT payload FROM storage_usage_cache').get().payload,'{"fictional":true}');assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('storage_operation_counts','storage_usage_cache')").get().n,2)}finally{db.close()}});
+diff --git a/tests/storage-usage.test.mjs b/tests/storage-usage.test.mjs
+index a4afc49..b9bb1ce 100644
+--- a/tests/storage-usage.test.mjs
++++ b/tests/storage-usage.test.mjs
+@@ -8,5 +8,5 @@ import {handler} from '../src/server.js';
+ function fixture(skipUsage=false){const sqlite=new DatabaseSync(':memory:');for(const f of readdirSync(new URL('../drizzle/',import.meta.url)).sort().filter(f=>!skipUsage||!f.includes('storage_usage')))sqlite.exec(readFileSync(new URL('../drizzle/'+f,import.meta.url),'utf8'));return {prepare(sql){let args=[];return {bind(...v){args=v;return this},async run(){return {meta:{changes:sqlite.prepare(sql).run(...args).changes}}},async first(){return sqlite.prepare(sql).get(...args)||null},async all(){return {results:sqlite.prepare(sql).all(...args)}}}},async batch(list){const results=[];for(const s of list)results.push(await s.run());return results}}}
+ test('usage warnings distinguish unknown counts from zero and use all three warning thresholds',()=>{assert.equal(storageUsageLevel(null,100),'unknown');assert.equal(storageUsageLevel(0,100),'normal');assert.equal(storageUsageLevel(80,100),'warning');assert.equal(storageUsageLevel(90,100),'danger');assert.equal(storageUsageLevel(100,100),'exceeded');assert.deepEqual(storageUsageWindow('2026-12-21T12:00:00Z',22),{start:'2026-11-22T00:00:00.000Z',end:'2026-12-22T00:00:00.000Z'});assert.equal(storageUsageWindow('2026-12-22T12:00:00Z',22).start,'2026-12-22T00:00:00.000Z')});
+ test('R2 operation classes count requests rather than files, exclude free deletion and denied authentication',()=>{const row=(actionType,requests,responseStatusCode=200)=>({dimensions:{actionType,responseStatusCode},sum:{requests}});assert.deepEqual(summarizeR2Operations([row('PutObject',20),row('ListObjects',3),row('GetObject',50),row('HeadObject',5),row('DeleteObject',500),row('GetObject',300,401),row('PutObject',8,403)]),{classA:23,classB:55,other:0})});
+-test('bucket meter preserves file behavior and cached scans show unconnected account operations as unknown',async()=>{const DB=fixture(true),calls=[],raw={async put(key){calls.push(key);return {key}},async get(key){return {body:key}},async delete(){},async list(){return {objects:[{size:9000000000}],truncated:false}}};const bucket=meterDocumentStorage(raw,DB);assert.deepEqual(await bucket.put('private/document.pdf'),{key:'private/document.pdf'});assert.equal((await bucket.get('private/document.pdf')).body,'private/document.pdf');await bucket.delete('gone');const result=await readStorageUsage({DB,ADOPTION_DOCUMENTS:bucket});assert.equal(result.metrics.storage.level,'danger');assert.equal(result.metrics.storage.remaining,1000000000);assert.equal(result.metrics.classA.used,null);assert.equal(result.appOperations.classA,2);assert.equal(result.appOperations.classB,1);assert.equal(result.accountConnected,false);assert.deepEqual(await readStorageUsage({DB,ADOPTION_DOCUMENTS:bucket}),result);const html=storageUsageMarkup(result);assert.ok(html.includes('계정 사용량 연결 필요'));assert.ok(html.includes('90.0%'));assert.ok(!html.includes('private/document.pdf'));assert.ok(!JSON.stringify(result).includes('private/document.pdf'))});
++test('bucket meter preserves file behavior and cached scans show unconnected account operations as unknown',async()=>{const DB=fixture(),calls=[],raw={async put(key){calls.push(key);return {key}},async get(key){return {body:key}},async delete(){},async list(){return {objects:[{size:9000000000}],truncated:false}}};const bucket=meterDocumentStorage(raw,DB);assert.deepEqual(await bucket.put('private/document.pdf'),{key:'private/document.pdf'});assert.equal((await bucket.get('private/document.pdf')).body,'private/document.pdf');await bucket.delete('gone');const result=await readStorageUsage({DB,ADOPTION_DOCUMENTS:bucket});assert.equal(result.metrics.storage.level,'danger');assert.equal(result.metrics.storage.remaining,1000000000);assert.equal(result.metrics.classA.used,null);assert.equal(result.appOperations.classA,2);assert.equal(result.appOperations.classB,1);assert.equal(result.accountConnected,false);assert.deepEqual(await readStorageUsage({DB,ADOPTION_DOCUMENTS:bucket}),result);const html=storageUsageMarkup(result);assert.ok(html.includes('계정 사용량 연결 필요'));assert.ok(html.includes('90.0%'));assert.ok(!html.includes('private/document.pdf'));assert.ok(!JSON.stringify(result).includes('private/document.pdf'))});
+ test('storage usage endpoint rejects ordinary staff before scanning any bucket',async()=>{const DB=fixture(),origin='https://carelog.test',env={DB,DEMO_MODE:'true',FILES:{},ADOPTION_DOCUMENTS:{async list(){throw Error('must not scan')}}};const login=await handler(new Request(origin+'/api/login',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({account:'centerA',password:'care-demo'})}),env,{});const response=await handler(new Request(origin+'/api/admin/storage-usage',{headers:{cookie:login.headers.get('set-cookie').split(';')[0]}}),env,{});assert.equal(response.status,403)});
