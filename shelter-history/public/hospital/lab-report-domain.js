@@ -1,0 +1,7 @@
+'use strict';
+(function(root){
+ const chart=typeof module!=='undefined'&&module.exports?require('./chart-domain.js'):root.ChartDomain;
+ function rows(db,patientId,options={}){if(!(db.patients||[]).some(p=>p.id===patientId))throw Error('출력할 동물을 선택해주세요.');const panel=options.panel||'';if(!['','진단검사','병성검사','외부검사'].includes(panel))throw Error('검사 분류를 확인해주세요.');const list=(db.labResults||[]).filter(r=>r.patientId===patientId&&!r.archived&&(!panel||r.panel===panel)&&(!r.visitId||(db.visits||[]).some(v=>v.id===r.visitId&&v.patientId===patientId&&!v.archived&&['waiting','examining','completed'].includes(v.status))));return chart.filterRecords(list,options,r=>[r.date,r.time,r.panel,r.analyte,r.value,r.unit,r.sample,r.provider,r.interpretation,r.memo].join(' ')).slice().sort((a,b)=>((a.date+' '+(a.time||'')).localeCompare(b.date+' '+(b.time||''))||a.id.localeCompare(b.id))*(options.latestFirst?-1:1))}
+ function selected(db,patientId,ids,options={}){const eligible=rows(db,patientId,options),unique=new Set(ids);if(!unique.size)throw Error('출력할 검사 항목을 하나 이상 선택해주세요.');if([...unique].some(id=>!eligible.some(r=>r.id===id)))throw Error('선택한 항목의 동물·기간·보관 상태가 변경되었습니다. 다시 조회해주세요.');return {patient:db.patients.find(p=>p.id===patientId),results:eligible.filter(r=>unique.has(r.id)).map(r=>({...r,revisionCount:(db.labRevisions||[]).filter(h=>h.recordId===r.id&&h.patientId===patientId).length}))}}
+ const api={rows,selected};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartLabReport=api;
+})(typeof globalThis==='undefined'?this:globalThis);
