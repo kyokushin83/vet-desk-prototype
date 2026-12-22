@@ -1,6 +1,6 @@
 'use strict';
 (function(root){
- const collections=['vitals','followups','problems','appointments','labResults','orders','admissions','grooming','board','audit','soapDocuments','diagnoses','owners','vaccines','careLogs','wardVisits','templates','referrals'];
+ const collections=['vitals','followups','problems','appointments','labResults','orders','admissions','grooming','board','audit','soapDocuments','diagnoses','owners','vaccines','careLogs','wardVisits','templates','referrals','labRevisions'];
  const enums={followups:{kind:['진료예정','Recall'],status:['예정','통화완료','내원완료','취소']},problems:{status:['On-going','Resolved','Inactive']},appointments:{status:['예약','내원','취소']},orders:{category:['진단검사','병성검사','영상검사','처치','처방 초안'],status:['계획','진행','완료','취소']},admissions:{status:['입원','퇴원'],kind:['입원','호텔']}};
  function ensure(db){for(const key of collections)if(db[key]!==undefined&&!Array.isArray(db[key]))throw Error('저장된 상세 기록 형식이 올바르지 않습니다.');for(const key of collections)if(db[key]===undefined)db[key]=[];return db}
  function validDate(value){if(!/^\d{4}-\d{2}-\d{2}$/.test(value||''))return false;const d=new Date(value+'T00:00:00Z');return !Number.isNaN(d.getTime())&&d.toISOString().slice(0,10)===value}
