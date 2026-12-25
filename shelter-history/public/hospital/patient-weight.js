@@ -1,0 +1,3 @@
+'use strict';
+const patientWeightSidebar=renderSidebar;renderSidebar=function(){patientWeightSidebar();const data=weightData(),last=data.at(-1);$('#current-weight').textContent=last?`최근 기록 체중 : ${last.display} kg · ${last.date} · ${last.basis}`:'최근 기록 체중 : 미기록';$('#weight-list').innerHTML=`<table class="native-table"><thead><tr><th>기준일 / 시각</th><th>체중(kg)</th><th>날짜 기준</th></tr></thead><tbody>${data.map(r=>`<tr><td>${esc(r.date)} ${esc(r.time)}</td><td>${esc(r.display)}</td><td>${esc(r.basis)}</td></tr>`).join('')}</tbody></table><p class="detail-caption">최근 날짜·기록 시각 기준 최대 7개 · SOAP는 접수일 기준이며 측정 시각을 추정하지 않습니다. 예시 곡선과 합산하지 않습니다.</p>`};
+renderPatient();renderSidebar();
