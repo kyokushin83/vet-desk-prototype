@@ -1,0 +1,9 @@
+'use strict';
+(function(root){
+ const kinds=Object.freeze(['수동 호출 기록','응답 없음 기록','대기 복귀 기록']);
+ function ensure(db){if(db.queueCalls===undefined)db.queueCalls=[];if(!Array.isArray(db.queueCalls))throw Error('수동 호출 기록 저장 형식을 확인해주세요.');return db}
+ function context(db,visitId){const visit=(db.visits||[]).find(v=>v.id===visitId&&!v.archived&&Number.isFinite(Date.parse(v.createdAt))),patient=visit&&(db.patients||[]).find(p=>p.id===visit.patientId&&!p.archived);if(!visit||!patient)throw Error('호출 기록을 확인할 동물의 유효한 접수를 선택해주세요.');return {visit,patient}}
+ function list(db,visitId){const {visit,patient}=context(db,visitId);if(!Array.isArray(db.queueCalls))throw Error('수동 호출 기록 저장 형식을 확인해주세요.');return db.queueCalls.filter(r=>r&&!r.archived&&r.patientId===patient.id&&r.visitId===visit.id&&kinds.includes(r.kind)&&Number.isFinite(Date.parse(r.at))&&Date.parse(r.at)>=Date.parse(visit.createdAt)).slice().sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))}
+ function create(db,patientId,visitId,input,id,at){const {visit,patient}=context(db,visitId);if(patient.id!==patientId||visit.status!=='waiting')throw Error('현재 진료대기 중인 같은 동물의 접수에서만 기록할 수 있습니다.');if(!Array.isArray(db.queueCalls)||db.queueCalls.length>=1000)throw Error('시험용 호출 기록은 전체 1,000건까지 저장할 수 있습니다.');if(!id||db.queueCalls.some(r=>r.id===id)||!Number.isFinite(Date.parse(at))||Date.parse(at)<Date.parse(visit.createdAt))throw Error('호출 기록 식별번호와 기록 시각을 확인해주세요.');if(!kinds.includes(input.kind)||typeof input.memo!=='string'||input.memo.length>500)throw Error('기록 구분과 500자 이하 메모를 확인해주세요.');return {id,visitId,patientId,kind:input.kind,memo:input.memo.trim(),at,content:input.kind,source:'manual-local'}}
+ const api={kinds,ensure,context,list,create};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ChartQueueCalls=api;
+})(typeof globalThis==='undefined'?this:globalThis);
